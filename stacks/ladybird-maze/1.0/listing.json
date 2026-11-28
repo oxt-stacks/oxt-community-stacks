@@ -1,0 +1,9 @@
+{
+  "title": "Ladybird Maze",
+  "author": "OXT-Beyond contributors",
+  "description": "A maze game that shows two things in plain script: pixel-perfect collision with intersect(..., \"opaque pixels\") checked on a timer loop, and spiders that hunt you down with A* pathfinding. Collect the leaves, reach the gold gate, and tick Show paths to watch the spiders think. Arrow keys or WASD to steer; on a phone, swipe to steer or tap a spot to walk there.",
+  "licence": "GPL-3.0-only",
+  "main": "Ladybird Maze.oxtstack",
+  "screenshot": "screenshot.webp",
+  "tags": ["game", "keyboard", "touch", "pathfinding", "collision"]
+}
