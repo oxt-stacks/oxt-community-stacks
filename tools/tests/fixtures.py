@@ -30,9 +30,14 @@ def need_engine(test):
     raise unittest.SkipTest('no engine: set OXT_ENGINE (tools/fetch.py engine <folder>)')
 
 
-def make_stack(out, name, script=None, button=None, substack=None, externals=None, stackfiles=None):
-    """Saves a stack file `out` named `name`; the scripts are text."""
+def make_stack(out, name, script=None, button=None, substack=None, externals=None, stackfiles=None,
+               hidden=False):
+    """Saves a stack file `out` named `name`; the scripts are text. It is
+    saved shown, as a stack is shared, unless `hidden`."""
     env = dict(os.environ, OXT_FIXTURE_OUT=out, OXT_FIXTURE_NAME=name)
+    env.pop('OXT_FIXTURE_HIDDEN', None)
+    if hidden:
+        env['OXT_FIXTURE_HIDDEN'] = '1'
     folder = os.path.dirname(out)
     for key, text in (('SCRIPT', script), ('BUTTON', button), ('SUBSTACK', substack)):
         if text is not None:

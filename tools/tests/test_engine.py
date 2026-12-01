@@ -104,6 +104,18 @@ class Engine(unittest.TestCase):
         self.assertEqual(self.rules(report), ['externals'])
         self.assertIn('evil.dll', report['problems'][0]['text'])
 
+    def test_a_stack_saved_hidden(self):
+        # MIDI Stage 1.1 was saved hidden: downloaded and opened, it
+        # showed no window until its owner clicked about (2026-12-01)
+        report = self.scan(fixtures.make_folder(self.root, script=fixtures.CLEAN_SCRIPT, hidden=True))
+        self.assertTrue(report['ok'], report['problems'])
+        self.assertEqual(report['notes'], ['hidden'])
+        self.assertIn('saved hidden', scan.markdown(report))
+        # its substack may be hidden: only the stack that opens must show
+        report = self.scan(fixtures.make_folder(tempfile.mkdtemp(dir=self.root), script=fixtures.CLEAN_SCRIPT,
+                                                substack=fixtures.CLEAN_SCRIPT))
+        self.assertEqual(report['notes'], [])
+
     def test_a_stack_that_takes_the_dump_scripts_name_is_still_read(self):
         # The engine keeps one stack of a name: without the made-up name
         # of each run, this stack's scripts would never be looked at

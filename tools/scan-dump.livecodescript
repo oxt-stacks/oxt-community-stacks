@@ -25,7 +25,7 @@ script "oxt_community_scan_dump"
 -- forge a line:
 --
 --    OXTSCAN 1
---    stack  <main|sub>  <name>  <externals>  <stackFiles>  <password 0|1>  <scriptOnly 0|1>
+--    stack  <main|sub>  <name>  <externals>  <stackFiles>  <password 0|1>  <scriptOnly 0|1>  <visible 0|1>
 --    object <type>  <id>  <name>  <path>  <readable 0|1>  <script>  <kind>  <behavior>  <fileName>
 --    END <number of stack lines> <number of object lines>
 --
@@ -95,7 +95,7 @@ private function enc pValue
 end enc
 
 private command scanStack pStack, pRole
-   local tPassword, tScriptOnly, tCard, tGroup, tError
+   local tPassword, tScriptOnly, tVisible, tCard, tGroup, tError
    if the effective fileName of pStack is not $OXT_SCAN_FILE then
       throw "a stack that is not the file's"
    end if
@@ -107,8 +107,12 @@ private command scanStack pStack, pRole
    end try
    put 0 into tScriptOnly
    if the scriptOnly of pStack then put 1 into tScriptOnly
+   -- (a stack saved hidden opens with no window: it is read as a
+   -- property, with messages locked, so no getProp of the stack's runs)
+   put 1 into tVisible
+   if the visible of pStack is false then put 0 into tVisible
    write "stack" & tab & pRole & tab & enc(the short name of pStack) & tab & enc(the externals of pStack) \
-         & tab & enc(the stackFiles of pStack) & tab & tPassword & tab & tScriptOnly & return to stdout
+         & tab & enc(the stackFiles of pStack) & tab & tPassword & tab & tScriptOnly & tab & tVisible & return to stdout
    add 1 to sStacks
    put empty into sSeen
    scanObject pStack, "stack"

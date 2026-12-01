@@ -20,8 +20,10 @@ def b64(text):
     return base64.b64encode(text.encode('utf-8')).decode('ascii')
 
 
-def stack_line(role='main', name='S', externals='', stack_files='', password='0', script_only='0'):
-    return '\t'.join(['stack', role, b64(name), b64(externals), b64(stack_files), password, script_only])
+def stack_line(role='main', name='S', externals='', stack_files='', password='0', script_only='0',
+               visible='1'):
+    return '\t'.join(['stack', role, b64(name), b64(externals), b64(stack_files), password, script_only,
+                      visible])
 
 
 def object_line(type_='button', id_='1004', name='Go', path='card 1', readable='1', script='', kind='',
@@ -48,6 +50,10 @@ class ParseDump(unittest.TestCase):
         self.assertEqual(stacks[1]['objects'][0]['kind'], 'com.x.y')
         self.assertFalse(stacks[0]['password'])
 
+    def test_visible_flag(self):
+        self.assertTrue(scan.parse_dump(dump(stack_line()))[0]['visible'])
+        self.assertFalse(scan.parse_dump(dump(stack_line(visible='0')))[0]['visible'])
+
     def test_password_flag_and_unreadable_script(self):
         self.assertTrue(scan.parse_dump(dump(stack_line(password='1')))[0]['password'])
         self.assertTrue(scan.parse_dump(dump(stack_line(), object_line(readable='0')))[0]['password'])
@@ -72,6 +78,9 @@ class ParseDump(unittest.TestCase):
         self.bad(dump(stack_line(), object_line()[:-1] + '\t!!!'))
         self.bad(dump(stack_line(role='other')))
         self.bad(dump(stack_line(password='2')))
+        self.bad(dump(stack_line(visible='2')))
+        # a stack line of the old shape, without the visible flag
+        self.bad(dump(stack_line().rsplit('\t', 1)[0]))
         self.bad(dump(object_line()))
         self.bad(dump(stack_line('sub')))
         self.bad(dump(stack_line(), object_line(id_='x')))
