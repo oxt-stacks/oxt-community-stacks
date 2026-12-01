@@ -10,6 +10,8 @@ script "oxt_community_make_fixture"
 --    OXT_FIXTURE_EXTERNALS  the stack's externals property
 --    OXT_FIXTURE_PASSWORD   the stack's password
 --    OXT_FIXTURE_STACKFILES the stack's stackFiles property
+--    OXT_FIXTURE_HIDDEN     not empty: save the stack hidden (it is made
+--                           hidden, and shown before it is saved)
 --
 -- Only the tests run this, on stacks they wrote themselves.
 on startup
@@ -44,6 +46,9 @@ on startup
       end if
       if $OXT_FIXTURE_PASSWORD is not empty then
          set the password of stack tName to $OXT_FIXTURE_PASSWORD
+      end if
+      if $OXT_FIXTURE_HIDDEN is empty then
+         set the visible of stack tName to true
       end if
       save stack tName as tOut
       if the result is not empty then throw the result

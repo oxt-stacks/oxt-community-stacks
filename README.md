@@ -106,6 +106,8 @@ never changed, because people may already have it.
   Player**. Try it there first.
 - No password on the stack. Everyone must be able to read a shared
   stack's scripts.
+- Save the stack shown, not hidden: a stack saved hidden opens with no
+  window when someone downloads it. The checker points it out.
 - No `shell`, no starting other programs, no AppleScript, no registry,
   no externals of its own.
 - The libraries that come with OXT-Beyond's web engine are fine:

@@ -1,0 +1,15 @@
+{
+  "title": "MIDI Stage",
+  "author": "OpenXTalk community",
+  "description": "Realtime MIDI through the midixt extension. A player plays five short scenes (an arpeggio, chords, eight knobs, a pitch bend, drums and program changes), each a real MIDI message, and a stage draws only what arrives: a piano roll, a keyboard, the knobs, the wheels and a light per channel. Here the browser keeps MIDI from a shared stack, so the stage reads each message as it is made, and says so. On a desktop with midixt, your own keyboard lights up beside the player, and Sound plays through the output you choose. New in 1.2: it opens its window when downloaded (1.1 opened hidden).",
+  "licence": "GPL-3.0-only",
+  "main": "MIDI Stage.oxtstack",
+  "screenshot": "screenshot.webp",
+  "tags": [
+    "demo",
+    "midi",
+    "music",
+    "sound"
+  ],
+  "fill": true
+}

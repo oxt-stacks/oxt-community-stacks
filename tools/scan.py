@@ -235,7 +235,7 @@ def _unb64(text):
 
 def parse_dump(text):
     """The stacks of a dump: [{role, name, externals, stackFiles,
-    password, scriptOnly, objects: [{type, id, name, path, readable,
+    password, scriptOnly, visible, objects: [{type, id, name, path, readable,
     script, kind, behavior, fileName}]}]. Raises ValueError for anything that is not a
     whole, well-formed dump: a dump is believed entirely or not at all."""
     lines = text.split('\n')
@@ -249,12 +249,13 @@ def parse_dump(text):
     objects = 0
     for line in lines[1:-1]:
         f = line.split('\t')
-        if f[0] == 'stack' and len(f) == 7:
-            if f[1] not in ('main', 'sub') or f[5] not in ('0', '1') or f[6] not in ('0', '1'):
+        if f[0] == 'stack' and len(f) == 8:
+            if f[1] not in ('main', 'sub') or f[5] not in ('0', '1') or f[6] not in ('0', '1') \
+                    or f[7] not in ('0', '1'):
                 raise ValueError('a stack line of the dump is malformed')
             stacks.append({'role': f[1], 'name': _unb64(f[2]), 'externals': _unb64(f[3]),
                            'stackFiles': _unb64(f[4]), 'password': f[5] == '1',
-                           'scriptOnly': f[6] == '1', 'objects': []})
+                           'scriptOnly': f[6] == '1', 'visible': f[7] == '1', 'objects': []})
         elif f[0] == 'object' and len(f) == 10 and stacks:
             if not re.match(r'^[a-zA-Z]+$', f[1]) or not f[2].isdigit() or f[5] not in ('0', '1'):
                 raise ValueError('an object line of the dump is malformed')
@@ -685,6 +686,16 @@ def scan_folder(folder, engine, no_network=False, suite=None, kind=None, taken=N
                  'script_lines': 0, 'widgets': []}
         for stack in stacks:
             where = '%s, stack "%s"' % (path, stack['name'])
+            # A main stack saved hidden opens with no window: whoever
+            # downloads it sees nothing until they click about (MIDI
+            # Stage 1.1, reported on the forum 2026-12-01). A note for the
+            # reviewer, not a refusal: the gallery's player shows it all
+            # the same, and listed stacks are saved so (box2dxt-platformer
+            # 1.0, whose only version it is). A script-only stack keeps no
+            # such property, and a library is never opened.
+            if (kind == 'stack' and path == (listing or {}).get('main') and stack['role'] == 'main'
+                    and not stack['scriptOnly'] and not stack['visible']):
+                notes.add('hidden')
             if stack['password']:
                 problems.append(Problem('password', 'The stack has a password, so its scripts cannot '
                                         'be read.', where, 0, ''))
@@ -754,6 +765,8 @@ NOTE_WORDS['could-fetch-script'] = ('uses the internet and builds script while i
                                     'fetch script that was not checked here')
 NOTE_WORDS['catches-messages'] = ('handles messages that the engine sends, and will get them from every '
                                   'stack once it is loaded')
+NOTE_WORDS['hidden'] = ('is saved hidden: downloaded and opened, it shows no window until the user '
+                       'clicks about. Ask for it to be saved shown')
 NOTE_WORDS['message-path'] = ('puts a script where it gets the messages of every stack (start using, '
                               'insert script)')
 
