@@ -1,14 +1,14 @@
 {
  "engine": {
-  "tag": "web-2026.11.28.2",
+  "tag": "web-2026.12.01",
   "asset": "OXT-Beyond-0.2.8-dp.3-linux-x86_64-binaries.tar.xz",
-  "sha256": "eee0211e5076a54863eb29a785781cdeb2e1aa2f451f20201bc0fc373ab8ae35",
+  "sha256": "040eef52b10c5252f439d30d08fd61f95ee71a82d8bda68eefb917578d301d3a",
   "member": "linux-x86_64-bin/LiveCode-Community"
  },
  "player": {
-  "tag": "web-2026.11.28.2",
+  "tag": "web-2026.12.01",
   "asset": "OXT-Beyond-0.2.8-dp.3-web-player.zip",
-  "sha256": "14691ed355ba4cd95fdd17111b74f46f199fcb8e5369df1286aa5b6aaccf0571",
+  "sha256": "ee37cbd233962ada290ede834948b5418b00687d1ca2b07a91ddf5dfaf732478",
   "member": "StackPlayer"
  },
  "repository": "SethMorrowSoftware/OpenXTalk-Beyond"
