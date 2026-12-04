@@ -1,0 +1,14 @@
+{
+  "title": "Orb Island",
+  "author": "OpenXTalk community",
+  "description": "A 3D platform game of fifteen isles, made with box3dxt's b3k Kit. Walk a pirate coast, a castle's valley, a haunted wood, snowy peaks, a land of sweets, a clockwork factory, crystal caverns, a toy box and a space station, then jungle ruins, a vale of windmills and dominoes, galleons in the sky, a canyon railway and a funfair pier with coasters and a big wheel. Find orbs, steer light with mirrors, ride portals, cannons and trains, carry crates, work levers and beat fourteen bosses. Rescue fourteen animal friends and play as any of them. Keys, mouse or gamepad; Kenney's models and sounds.",
+  "licence": "GPL-3.0-only",
+  "main": "Orb Island.oxtstack",
+  "screenshot": "screenshot.png",
+  "tags": [
+    "3d",
+    "game",
+    "physics"
+  ],
+  "fill": true
+}
