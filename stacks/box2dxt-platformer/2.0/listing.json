@@ -1,7 +1,7 @@
 {
   "title": "Box2Dxt Platformer",
   "author": "OXT-Beyond contributors",
-  "description": "Ten scrolling levels of a puzzle platformer built on Box2D: run, double jump, wall jump and dash, ride lifts and rope bridges, stomp the slimes and collect every coin to turn the flag gold. Arrow keys or WASD, Space to jump, or a gamepad when gamepadxt is loaded. New in 2.0: three big puzzle levels on two and three floors, with crates and floor plates, coloured gates and bridges, timer blocks, keys and locks, torches, lifts that need power, bombs for cracked walls and a flooded hall to swim.",
+  "description": "Ten scrolling levels of a puzzle platformer built on Box2D: run, double jump, wall jump and dash, ride lifts and rope bridges, stomp the slimes and collect every coin to turn the flag gold. Arrow keys or WASD, Space to jump, or a gamepad when gamepadxt is loaded. New in 2.0: every level from 1 to 7 ends in a second act of puzzle rooms that grows harder level by level, and three big puzzle levels on two and three floors follow, with crates and floor plates, coloured gates and bridges, timer blocks, keys and locks, torches, lifts that need power, bombs for cracked walls and a flooded hall to swim.",
   "licence": "GPL-3.0-only",
   "main": "Box2Dxt Platformer.oxtstack",
   "screenshot": "screenshot.png",
