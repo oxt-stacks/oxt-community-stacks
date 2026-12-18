@@ -158,13 +158,27 @@ body.playing{display:flex;flex-direction:column;height:100vh;height:100dvh;backg
 .bar{flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:.3rem 1.2rem;padding:.45rem .9rem;
   background:var(--panel);border-bottom:1px solid var(--line);font-size:1rem}
 .bar .back{font-weight:700}
+/* (the link to the stack's own page is a.more: not the "More stacks to
+   play" section of that page, whose space and line above made this bar
+   two rows high and took the height from the stack) */
+.bar .more{margin:0;padding:0;border:0}
 .bar .now{flex:1 1 10rem;margin:0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .bar .now span{color:var(--muted)}
 .bar button{font:inherit;font-weight:600;min-height:40px;padding:.3rem .9rem;border:2px solid var(--line);border-radius:10px;
   background:none;color:var(--ink);cursor:pointer}
 .bar button:hover{border-color:var(--accent)}
 #stack{flex:1 1 auto;width:100%;min-height:0;border:0;background:#000}
-@media (max-width:34rem){.bar .more{display:none}}
+/* A phone: one row. The name gives way (and its author goes) before the
+   button is pushed onto a row of its own; held sideways, a phone has
+   little height, so the bar is thinner too. */
+@media (max-width:34rem){.bar .more{display:none}
+  .bar{flex-wrap:nowrap;gap:.3rem .7rem;padding:.3rem .7rem}
+  .bar .back{flex:none}
+  .bar .now{flex:1 1 0}
+  .bar .now span{display:none}
+  .bar button{flex:none}}
+@media (max-height:30rem){.bar{padding:.15rem .9rem}
+  .bar button{min-height:32px;padding:.1rem .8rem}}
 
 /* Phones: a card is a picture beside its words, so more fit on a screen */
 @media (max-width:34rem){
