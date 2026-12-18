@@ -14,6 +14,8 @@
 //     "null", the browser's word for a page boxed in on its own;
 //   - the bar over a playing stack is one row and the stack has the rest
 //     of the window, on a desktop and on a phone, upright and sideways;
+//   - the stack's frame has the keyboard when the play page opens, unless
+//     something of the bar has it;
 //   - the player's page opened on its own, outside a frame, goes back to
 //     the gallery and plays nothing;
 //   - every library of libraries.json is on the libraries page, its
@@ -177,6 +179,23 @@ async function play(browser, base, slug, waitFor) {
           'on ' + what + ' the stack has all the rest of the window (' + Math.round(box.frame) + ' of ' + height + ' px)');
         await bar.close();
       }
+    }
+
+    // the keyboard is the stack's frame's without a click on it first
+    // ("Press Space" did nothing until then), but a link or the button of
+    // the bar that has it keeps it when the frame has loaded
+    if (index.stacks.length) {
+      const keys = await browser.newPage({ viewport: { width: 1100, height: 800 } });
+      await keys.goto(base + 's/' + index.stacks[0].slug + '/play.html');
+      await keys.waitForTimeout(500);
+      const held = await keys.evaluate(() => document.activeElement && document.activeElement.id);
+      const inside = await keys.frames().filter(f => f !== keys.mainFrame())[0].evaluate(() => document.hasFocus());
+      result(held === 'stack' && inside, 'the keyboard is the stack\'s frame\'s when the play page opens (it is ' + held + '\'s)');
+      await keys.evaluate(() => { document.getElementById('full').focus();
+        document.getElementById('stack').dispatchEvent(new Event('load')); });
+      const kept = await keys.evaluate(() => document.activeElement && document.activeElement.id);
+      result(kept === 'full', 'a button of the bar that has the keyboard keeps it (it is ' + kept + '\'s)');
+      await keys.close();
     }
 
     if (index.stacks.length) {
