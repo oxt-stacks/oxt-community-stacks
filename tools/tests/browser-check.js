@@ -12,6 +12,10 @@
 //   - every stack of index.json (or the first N) opens in its play page:
 //     the player says "opened", and the frame it plays in has the origin
 //     "null", the browser's word for a page boxed in on its own;
+//   - the bar over a playing stack is one row and the stack has the rest
+//     of the window, on a desktop and on a phone, upright and sideways;
+//   - the stack's frame has the keyboard when the play page opens, unless
+//     something of the bar has it;
 //   - the player's page opened on its own, outside a frame, goes back to
 //     the gallery and plays nothing;
 //   - every library of libraries.json is on the libraries page, its
@@ -150,6 +154,48 @@ async function play(browser, base, slug, waitFor) {
       const r = await play(browser, base, slug);
       result(r.opened, slug + ': the stack opens in the player');
       result(r.frames === 1 && r.origin === 'null', slug + ': it plays boxed in (origin ' + r.origin + ')');
+    }
+
+    // the bar over a playing stack is one row, and the stack has the
+    // rest: on a desktop, on a phone held upright and on one held
+    // sideways, where a bar two rows high once took a quarter of the
+    // screen (a rule for another page's "more" section hit its link)
+    if (index.stacks.length) {
+      for (const [width, height, most, what] of [[1100, 800, 64, 'a desktop'], [390, 844, 64, 'a phone'],
+        [844, 390, 48, 'a phone held sideways']]) {
+        const bar = await browser.newPage({ viewport: { width: width, height: height } });
+        await bar.goto(base + 's/' + index.stacks[0].slug + '/play.html');
+        const box = await bar.evaluate(() => {
+          const r = document.querySelector('.bar').getBoundingClientRect();
+          const f = document.getElementById('stack').getBoundingClientRect();
+          const tops = [...document.querySelectorAll('.bar > *')].filter(e => e.getBoundingClientRect().width > 0)
+            .map(e => { const b = e.getBoundingClientRect(); return (b.top + b.bottom) / 2; });
+          return { bar: r.height, frame: f.height, top: f.top, wide: document.documentElement.scrollWidth,
+            spread: Math.max.apply(null, tops) - Math.min.apply(null, tops) };
+        });
+        result(box.bar <= most && box.spread < 6, 'on ' + what + ' the bar over a stack is one row (' +
+          Math.round(box.bar) + ' px high)');
+        result(Math.abs(box.top - box.bar) < 2 && Math.abs(box.top + box.frame - height) < 2 && box.wide <= width,
+          'on ' + what + ' the stack has all the rest of the window (' + Math.round(box.frame) + ' of ' + height + ' px)');
+        await bar.close();
+      }
+    }
+
+    // the keyboard is the stack's frame's without a click on it first
+    // ("Press Space" did nothing until then), but a link or the button of
+    // the bar that has it keeps it when the frame has loaded
+    if (index.stacks.length) {
+      const keys = await browser.newPage({ viewport: { width: 1100, height: 800 } });
+      await keys.goto(base + 's/' + index.stacks[0].slug + '/play.html');
+      await keys.waitForTimeout(500);
+      const held = await keys.evaluate(() => document.activeElement && document.activeElement.id);
+      const inside = await keys.frames().filter(f => f !== keys.mainFrame())[0].evaluate(() => document.hasFocus());
+      result(held === 'stack' && inside, 'the keyboard is the stack\'s frame\'s when the play page opens (it is ' + held + '\'s)');
+      await keys.evaluate(() => { document.getElementById('full').focus();
+        document.getElementById('stack').dispatchEvent(new Event('load')); });
+      const kept = await keys.evaluate(() => document.activeElement && document.activeElement.id);
+      result(kept === 'full', 'a button of the bar that has the keyboard keeps it (it is ' + kept + '\'s)');
+      await keys.close();
     }
 
     if (index.stacks.length) {

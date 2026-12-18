@@ -656,6 +656,15 @@ def play_page(e):
 <script>
 (function () {
   var frame = document.getElementById('stack'), full = document.getElementById('full');
+  // The keyboard goes to the stack's frame without a click on it first,
+  // unless a link or the button of this bar has it. This page can say no
+  // more than "the frame": what is in it is a stranger's and stays so.
+  function keys() {
+    var a = document.activeElement;
+    if (!a || a === document.body || a === document.documentElement || a === frame) frame.focus({ preventScroll: true });
+  }
+  keys();
+  frame.addEventListener('load', keys);
   if (!frame.requestFullscreen) { full.hidden = true; return; }
   full.addEventListener('click', function () { frame.requestFullscreen(); });
 })();
