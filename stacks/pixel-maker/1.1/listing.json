@@ -1,0 +1,14 @@
+{
+  "title": "Pixel Platformer Maker",
+  "author": "OXT-Beyond contributors",
+  "description": "Build a platform level, press Play, and see how far you get. Press Learn on the title screen and Astro walks you through your first level. Crates, boulders, barrels and wrecking balls run on real physics from Box2D. On a phone or a tablet, pads on the screen move, jump and pause; hold the phone sideways. Art and sounds by Kenney.",
+  "licence": "GPL-3.0-only",
+  "main": "Pixel Maker.oxtstack",
+  "screenshot": "screenshot.png",
+  "tags": [
+    "game",
+    "maker",
+    "physics",
+    "touch"
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "title": "Quake Map",
+  "author": "OXT-Beyond contributors",
+  "description": "The world's recent earthquakes, live from the United States Geological Survey, drawn on a map you can explore. On a phone held upright the map is as wide as the screen, with the buttons and the lists under it.",
+  "licence": "GPL-3.0-only",
+  "main": "Quake Map.oxtstack",
+  "screenshot": "screenshot.webp",
+  "tags": [
+    "internet",
+    "live data",
+    "map"
+  ]
+}
