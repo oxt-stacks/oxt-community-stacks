@@ -15,10 +15,13 @@ What it writes:
     index.html                      the gallery
     s/<name>/index.html             a stack's own page
     s/<name>/play.html              the stack, playing
-    s/<name>/<version>/<name>-<version>.zip    the stack and its files
+    s/<name>/<version>/<name>-<version>.zip    the stack, its files and
+                                    its licence (tools/licences.py)
     s/<name>/<version>/source.html  every script of it, to read
     s/<name>/<version>/screenshot.* its picture
     safety.html, share.html, 404.html
+    licences.html, licences/        what people may do with it all, where
+                                    the source code is, and the licences
     index.json                      the same list, for the IDE's gallery
     index.sig                       index.json's signature, when the
                                     signing key is there (tools/sign.py)
@@ -72,11 +75,13 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 
+import licences  # noqa: E402
 import listing as listing_rules  # noqa: E402
 import scan  # noqa: E402
 import sign  # noqa: E402
 
 SITE_ASSETS = os.path.join(ROOT, 'site')
+PINS = os.path.join(HERE, 'pins.json')
 # Where this repository lives. GitHub's workflows say (GITHUB_REPOSITORY),
 # so the pages keep pointing at it when it moves to another owner.
 _REPOSITORY = os.environ.get('GITHUB_REPOSITORY', '')
@@ -142,20 +147,31 @@ def find_versions(stacks_dir):
     return found
 
 
-def make_zip(folder, files):
-    """The bytes of a .zip of a stack's files (not its listing), the same
-    bytes for the same files every time."""
+def make_zip(folder, files, added=()):
+    """The bytes of a .zip of a stack's files (not its listing), and after
+    them of `added`, [(path, bytes)]: the same bytes for the same files
+    every time."""
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, 'w', zipfile.ZIP_DEFLATED) as z:
+        def put(path, data):
+            info = zipfile.ZipInfo(path, date_time=(1980, 1, 1, 0, 0, 0))
+            info.compress_type = zipfile.ZIP_DEFLATED
+            info.external_attr = 0o644 << 16
+            z.writestr(info, data)
+
         for f in sorted(files, key=lambda f: f['path']):
             if f['kind'] == 'listing':
                 continue
-            info = zipfile.ZipInfo(f['path'], date_time=(1980, 1, 1, 0, 0, 0))
-            info.compress_type = zipfile.ZIP_DEFLATED
-            info.external_attr = 0o644 << 16
             with open(os.path.join(folder, *f['path'].split('/')), 'rb') as src:
-                z.writestr(info, src.read())
+                put(f['path'], src.read())
+        for path, data in added:
+            put(path, data)
     return buffer.getvalue()
+
+
+def file_record(path, data):
+    """A file of a download, as the lists the IDE reads name it."""
+    return {'path': path, 'size': len(data), 'sha256': scan.hashlib.sha256(data).hexdigest()}
 
 
 def collect(stacks_dir, engine, no_network=False, log=print):
@@ -308,6 +324,7 @@ def page(title, body, root='', description='', here=None):
 </main>
 <footer>
   <p>Stacks made with <a href="%(oxt)s">OXT-Beyond</a>, shared by the people who made them. Each stack belongs to its author, under the licence on its page.</p>
+  <p><a href="%(root)slicences.html">Licences and source code</a></p>
 </footer>
 </body>
 </html>
@@ -330,6 +347,11 @@ def screenshot_html(record, root, cls='shot', alt=''):
         return '<img class="%s" src="%s%s" alt="%s" loading="lazy">' % (cls, root, url(record['screenshot_url']),
                                                                         esc(alt))
     return '<div class="%s none" aria-hidden="true"><span>%s</span></div>' % (cls, esc(record['title'][:1].upper()))
+
+
+def licence_html(root, licence, words):
+    """The name of a licence, as a link to its text."""
+    return '<a href="%s%s">%s</a>' % (root, url(licences.link(licence)), esc(words))
 
 
 def tag_url(root, tag):
@@ -554,7 +576,7 @@ def stack_page(e, entries=()):
         'badges': badges_html(e['uses']), 'paragraphs': paragraphs, 'meanings': meanings, 'root': root,
         'source': url(e['source']), 'download': url(e['download']), 'lines': e['script_lines'],
         'size': human_size(e['size']), 'version': esc(e['version']),
-        'licence': esc(listing_rules.LICENCES[e['licence']]),
+        'licence': licence_html(root, e['licence'], listing_rules.LICENCES[e['licence']]),
         'tags': '<dt>Tags</dt><dd>%s</dd>' % tags_html(root, e['tags']) if e['tags'] else '',
         'report': esc(report), 'forum': FORUM_URL, 'older': older, 'more': more_html,
         'dev': dev_html(e, root), 'main': esc(e['main']), 'oxt': OXT_URL,
@@ -644,6 +666,7 @@ def play_page(e):
 <title>%(title)s - OXT Community Stacks</title>
 <link rel="stylesheet" href="%(root)sassets/site.css">
 <link rel="icon" type="image/svg+xml" href="%(root)sassets/mark.svg">
+<link rel="license" href="%(root)slicences.html">
 </head>
 <body class="playing">
 <header class="bar">
@@ -912,7 +935,8 @@ def library_page(e):
         'title': esc(e['title']), 'author': esc(e['author']), 'badges': badges_html(e['uses']),
         'paragraphs': paragraphs, 'meanings': meanings, 'root': root, 'source': url(e['source']),
         'download': url(e['download']), 'lines': e['script_lines'], 'size': human_size(e['size']),
-        'version': esc(e['version']), 'licence': esc(listing_rules.LIBRARY_LICENCES[e['licence']]),
+        'version': esc(e['version']),
+        'licence': licence_html(root, e['licence'], listing_rules.LIBRARY_LICENCES[e['licence']]),
         'name': esc(e['name']), 'rows': ''.join(rows), 'older': older, 'demo': demo,
         'demohint': ('<p class="small">The demo is a stack that uses this library. It plays right here in your '
                      'browser, boxed in, so trying it puts nothing on your computer.</p>') if demo else '',
@@ -941,8 +965,7 @@ def build_libraries(libraries_dir, engine, out, stack_slugs, no_network=False, l
             record['size'] = len(data)
             record['sha256'] = scan.hashlib.sha256(data).hexdigest()
             # (what is in the package, by the bytes it holds)
-            record['files'] = [{'path': path, 'size': len(content),
-                                'sha256': scan.hashlib.sha256(content).hexdigest()} for path, content in files]
+            record['files'] = [file_record(path, content) for path, content in files]
             write(os.path.join(out, *record['source'].split('/')),
                   source_page(entry, report['version'], report['_sources'], 'library',
                               scan.LIBRARY_WRAPPER if report['library']['wrapped'] else ''))
@@ -1027,13 +1050,42 @@ def write(path, text):
         f.write(text)
 
 
-def static_page(name, root=''):
+def static_page(name, root='', words=()):
+    """A page written in site/, its first line the title. `words` are
+    pairs of a word of the page, @LIKE_THIS@, and what goes in its place."""
     here = name if name in dict(NAV) else None
     with open(os.path.join(SITE_ASSETS, name), encoding='utf-8') as f:
         text = f.read()
     title, body = text.split('\n', 1)
-    return page(title.strip(), body.replace('@REPOSITORY@', REPOSITORY_URL).replace('@FORUM@', FORUM_URL)
-                .replace('@OXT@', OXT_URL), root, here=here)
+    for word, value in (('@REPOSITORY@', REPOSITORY_URL), ('@FORUM@', FORUM_URL), ('@OXT@', OXT_URL)) + tuple(words):
+        body = body.replace(word, value)
+    return page(title.strip(), body, root, here=here)
+
+
+def player_words(player):
+    """For licences.html: where the source code of the player on this
+    site is, and the licences of the parts inside it. The player is a
+    GPL 3 program that this site hands to every visitor, so the page must
+    say both."""
+    with open(PINS, encoding='utf-8') as f:
+        pins = json.load(f)
+    repository = 'https://github.com/' + pins['repository']
+    # A player brings its licences in a folder. One made before that was
+    # so has them in OXT-Beyond's repository only.
+    parts = 'player/licenses/index.html'
+    if not os.path.isfile(os.path.join(player, 'licenses', 'index.html')):
+        parts = repository + '/blob/main/ide/Open%20Source%20Licenses.txt'
+    return [('@PLAYER_SOURCE@', '%s/tree/%s' % (repository, urllib.parse.quote(pins['player']['tag'], safe=''))),
+            ('@PLAYER_LICENCES@', parts)]
+
+
+def licences_list():
+    """For licences.html: each licence a library may have, with its text."""
+    names = {}
+    for licence, words in listing_rules.LIBRARY_LICENCES.items():
+        # ("or later" is said of the same text)
+        names.setdefault(licences.link(licence), (licence, words))
+    return ''.join('<li>%s</li>' % licence_html('', licence, words) for licence, words in names.values())
 
 
 def build(stacks_dir, engine, player, out, no_network=False, strict=False, log=print, env=None,
@@ -1055,7 +1107,10 @@ def build(stacks_dir, engine, player, out, no_network=False, strict=False, log=p
         versions = stacks[slug]
         entry = entry_of(slug, versions)
         for report, record in zip(versions, entry['versions']):
-            data = make_zip(report['folder'], report['files'])
+            licence = licences.licence_file(report['listing'], report['version'], 'stack',
+                                            [f['path'] for f in record['files']])
+            data = make_zip(report['folder'], report['files'], [licence])
+            record['files'].append(file_record(*licence))
             target = os.path.join(out, *record['download'].split('/'))
             os.makedirs(os.path.dirname(target), exist_ok=True)
             with open(target, 'wb') as f:
@@ -1093,6 +1148,9 @@ def build(stacks_dir, engine, player, out, no_network=False, strict=False, log=p
     write(os.path.join(out, 'index.html'), gallery_page(entries))
     for name in ('safety.html', 'share.html', 'share-library.html', '404.html'):
         write(os.path.join(out, name), static_page(name))
+    write(os.path.join(out, 'licences.html'),
+          static_page('licences.html', words=player_words(player) + [('@LICENCES@', licences_list())]))
+    shutil.copytree(licences.FOLDER, os.path.join(out, 'licences'))
     shutil.copytree(os.path.join(SITE_ASSETS, 'assets'), os.path.join(out, 'assets'))
     write(os.path.join(out, '.nojekyll'), '')
     copy_player(player, out)

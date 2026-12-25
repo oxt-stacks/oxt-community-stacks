@@ -112,6 +112,29 @@ with the same key as `index.json`, in the same job, and `index.json`
 itself holds no library: IDEs that were released before libraries came
 read it as they always did.
 
+## Licences
+
+A licence goes with every copy of what it covers. The gallery sees to
+that by itself:
+
+- **Every download has a `LICENSE.txt`** with the title, the version, the
+  author's name in the copyright line and the whole text of the licence
+  in `listing.json` (`tools/licences.py`). A share does not need to bring
+  one. If it does, that file stays as it is and the gallery's own is
+  called `LICENSE-2.txt`.
+- **The texts are in `site/licences/`**, one copy of each. They are the
+  licences' own words: never edit them. A licence that is added to
+  `tools/listing.py` needs its text there, and a test says so.
+- **The page *Licences and source code*** (`site/licences.html`), linked
+  at the foot of every page, says where the source code of the player is:
+  OXT-Beyond's repository at the tag that `tools/pins.json` names. It is
+  a GPL 3 program that this site hands to every visitor, so that link
+  must stay.
+- **The licences of the parts inside the player** come with the player,
+  in its `licenses` folder. The page links that folder when the pinned
+  player has one, and OXT-Beyond's own list when it was made before
+  players had it.
+
 ## Where the gallery may live
 
 Never on an address shared with something a visitor is signed in to, or

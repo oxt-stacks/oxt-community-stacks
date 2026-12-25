@@ -17,6 +17,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import build_site  # noqa: E402
 import ed25519  # noqa: E402
 import fixtures  # noqa: E402
+import licences  # noqa: E402
 import sign  # noqa: E402
 
 # What the builder needs of a Stack Player: a play page that keeps to its
@@ -150,16 +151,50 @@ class Site(unittest.TestCase):
         self.assertEqual(hashlib.sha256(data).hexdigest(), alpha['sha256'])
         self.assertEqual(len(data), alpha['size'])
         with zipfile.ZipFile(io.BytesIO(data)) as z:
-            self.assertEqual(sorted(z.namelist()), ['Alpha.oxtstack', 'screenshot.png'])
+            self.assertEqual(z.namelist(), ['Alpha.oxtstack', 'screenshot.png', 'LICENSE.txt'])
+            self.assertEqual(sorted(z.namelist()), sorted(f['path'] for f in alpha['versions'][0]['files']))
             for f in alpha['versions'][0]['files']:
                 self.assertEqual(hashlib.sha256(z.read(f['path'])).hexdigest(), f['sha256'])
+                self.assertEqual(len(z.read(f['path'])), f['size'])
         self.assertEqual(alpha['main'], 'Alpha.oxtstack')
+
+    def test_every_download_has_its_licence(self):
+        # with the title, the version and the name that the listing gives,
+        # in each version of each stack; the author's files are untouched
+        for entry in self.index['stacks']:
+            for version in entry['versions']:
+                with self.subTest(slug=entry['slug'], version=version['version']):
+                    folder = os.path.join(self.root, 'stacks', entry['slug'], version['version'])
+                    with zipfile.ZipFile(io.BytesIO(self.read(version['download'], 'rb'))) as z:
+                        text = z.read('LICENSE.txt').decode('utf-8')
+                        for name in z.namelist()[:-1]:
+                            with open(os.path.join(folder, name), 'rb') as f:
+                                self.assertEqual(z.read(name), f.read(), name)
+                    self.assertTrue(text.startswith('%s %s\nCopyright (C) %s\n' % (
+                        entry['title'], version['version'], entry['author'])))
+                    with open(os.path.join(licences.FOLDER, 'GPL-3.0.txt'), encoding='utf-8') as f:
+                        self.assertTrue(text.endswith(f.read()))
+
+    def test_a_licence_file_of_the_authors_stays(self):
+        root = os.path.join(self.root, 'own')
+        folder = fixtures.make_folder(root, slug='own-file', title='Own File', script=fixtures.CLEAN_SCRIPT)
+        with open(os.path.join(folder, 'License.txt'), 'w') as f:
+            f.write('My words.\n')
+        index, _ = build_site.build(os.path.join(root, 'stacks'), fixtures.ENGINE, self.player,
+                                    os.path.join(root, 'site'), log=lambda line: None, env={})
+        entry = index['stacks'][0]
+        with zipfile.ZipFile(os.path.join(root, 'site', *entry['download'].split('/'))) as z:
+            self.assertEqual(z.read('License.txt'), b'My words.\n')
+            self.assertTrue(z.read('LICENSE-2.txt').startswith(b'Own File 1.0\nCopyright (C) Test Author\n'))
+        self.assertIn('LICENSE-2.txt', [f['path'] for f in entry['versions'][0]['files']])
 
     def test_the_zip_is_the_same_every_time(self):
         entry = self.index['stacks'][0]
         folder = os.path.join(self.root, 'stacks', 'alpha', '1.10')
         files, _ = build_site.scan.check_files(folder)
-        self.assertEqual(hashlib.sha256(build_site.make_zip(folder, files)).hexdigest(), entry['sha256'])
+        licence = licences.licence_file({'title': 'Alpha', 'author': 'Test Author', 'licence': 'GPL-3.0-only'},
+                                        '1.10', 'stack', [f['path'] for f in files])
+        self.assertEqual(hashlib.sha256(build_site.make_zip(folder, files, [licence])).hexdigest(), entry['sha256'])
 
     def test_words_from_a_listing_are_escaped(self):
         for rel in ('index.html', 's/tricky/index.html', 's/tricky/play.html', 's/tricky/1.0/source.html'):
@@ -257,6 +292,53 @@ class Site(unittest.TestCase):
             self.assertIn(rel, self.all_files())
         self.assertNotIn('@REPOSITORY@', self.read('share.html'))
         self.assertNotIn('@FORUM@', self.read('safety.html'))
+
+    def test_the_licences_and_the_source_code(self):
+        # each page of a stack links the text of its licence, and the foot
+        # of every page the page that says the rest
+        self.assertIn('<dt>Licence</dt><dd><a href="../../licences/GPL-3.0.txt">GPL 3</a></dd>',
+                      self.read('s/alpha/index.html'))
+        for rel, root in (('index.html', ''), ('share.html', ''), ('s/alpha/index.html', '../../'),
+                          ('s/alpha/1.10/source.html', '../../../')):
+            text = self.read(rel)
+            self.assertIn('<a href="%slicences.html">Licences and source code</a>' % root,
+                          text[text.index('<footer>'):], rel)
+        self.assertIn('<link rel="license" href="../../licences.html">', self.read('s/alpha/play.html'))
+        page = self.read('licences.html')
+        self.assertFalse(re.findall(r'@[A-Z_]+@', page))
+        # every text the site has is on it
+        served = [p for p in self.all_files() if p.startswith('licences/')]
+        self.assertEqual(served, sorted('licences/' + name for name in os.listdir(licences.FOLDER)))
+        for path in served:
+            self.assertIn('href="%s"' % path, page)
+            self.assertEqual(self.read(path, 'rb'), open(os.path.join(licences.FOLDER, path[9:]), 'rb').read())
+
+    def test_the_players_source_code_and_licences(self):
+        # the player is a GPL 3 program: the page says where the source of
+        # this very build is, the tag that tools/pins.json fetches
+        with open(build_site.PINS, encoding='utf-8') as f:
+            pins = json.load(f)
+        repository = 'https://github.com/' + pins['repository']
+        source = '<a href="%s/tree/%s">' % (repository, pins['player']['tag'])
+        self.assertIn(source, self.read('licences.html'))
+        # a player from before its licences came with it: OXT-Beyond's own list
+        self.assertIn('href="%s/blob/main/ide/Open%%20Source%%20Licenses.txt"' % repository, self.read('licences.html'))
+        # one that brings them: the folder it brings
+        root = os.path.join(self.root, 'withlicences')
+        player = fake_player(root)
+        os.makedirs(os.path.join(player, 'licenses'))
+        for name in ('index.html', 'LICENSE.txt'):
+            with open(os.path.join(player, 'licenses', name), 'w') as f:
+                f.write(name)
+        out = os.path.join(root, 'site')
+        build_site.build(os.path.join(root, 'stacks'), fixtures.ENGINE, player, out, log=lambda line: None, env={})
+        with open(os.path.join(out, 'licences.html'), encoding='utf-8') as f:
+            page = f.read()
+        self.assertIn('href="player/licenses/index.html"', page)
+        self.assertIn(source, page)
+        self.assertNotIn('Open%20Source%20Licenses', page)
+        for name in ('index.html', 'LICENSE.txt'):
+            self.assertTrue(os.path.isfile(os.path.join(out, 'player', 'licenses', name)))
 
     def test_the_share_page_names_every_way_to_send_a_stack(self):
         share = self.read('share.html')

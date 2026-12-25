@@ -101,7 +101,7 @@ def plan(archive):
         total += info.file_size
         if info.file_size > scan.MAX_FILE_BYTES or total > scan.MAX_TOTAL_BYTES:
             raise Refused('The package is too big: a stack\'s files may be %d MB each and %d MB together.'
-                          % (scan.MAX_FILE_BYTES // 1048576, scan.MAX_TOTAL_BYTES // 1048576))
+                          % (scan.MAX_FILE_BYTES // 1048576, round(scan.MAX_TOTAL_BYTES / 1048576)))
         files.append((info, '/'.join(parts[3:])))
     if where is None or not files:
         raise Refused('The package has no stack folder, stacks/<name>/<version>/, and no library '
