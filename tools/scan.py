@@ -53,15 +53,18 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
 import lcscan  # noqa: E402
+import licences  # noqa: E402
 import listing as listing_rules  # noqa: E402
 
 DUMP_SCRIPT = os.path.join(HERE, 'scan-dump.livecodescript')
 
 # ---------------------------------------------------------------- limits
 
+# (the IDE's gallery takes a download of at most 200 files, 25 MB each and
+# 50 MB together, and every download has the licence file besides)
 MAX_FILES = 200
 MAX_FILE_BYTES = 25 * 1024 * 1024
-MAX_TOTAL_BYTES = 50 * 1024 * 1024
+MAX_TOTAL_BYTES = 50 * 1024 * 1024 - licences.MOST_BYTES
 MAX_DEPTH = 4
 ENGINE_SECONDS = 120
 MAX_DUMP_BYTES = 64 * 1024 * 1024
@@ -147,9 +150,12 @@ class ScanError(Exception):
 _NAME_OK = re.compile(r'^[A-Za-z0-9][A-Za-z0-9 ._()\'&,+!-]*$')
 
 
-def check_files(folder):
+def check_files(folder, most=None):
     """([{path, size, sha256, kind}], [Problem]) for every file under
-    the folder. kind is "listing", "stack" or "data"."""
+    the folder, of which there may be `most` (MAX_FILES, left out). kind
+    is "listing", "stack" or "data"."""
+    if most is None:
+        most = MAX_FILES
     files, problems = [], []
     total = 0
     real_root = os.path.realpath(folder)
@@ -182,8 +188,8 @@ def check_files(folder):
                 continue
             size = os.path.getsize(full)
             total += size
-            if len(files) >= MAX_FILES:
-                problems.append(Problem('files', 'There are more than %d files.' % MAX_FILES, rel, 0, ''))
+            if len(files) >= most:
+                problems.append(Problem('files', 'There are more than %d files.' % most, rel, 0, ''))
                 return files, problems
             if size > MAX_FILE_BYTES:
                 problems.append(Problem('files', 'The file is bigger than %d MB.'
@@ -213,7 +219,7 @@ def check_files(folder):
             files.append({'path': rel, 'size': size, 'sha256': digest.hexdigest(), 'kind': kind})
     if total > MAX_TOTAL_BYTES:
         problems.append(Problem('files', 'The files are bigger than %d MB together.'
-                                % (MAX_TOTAL_BYTES // 1048576), '', 0, ''))
+                                % round(MAX_TOTAL_BYTES / 1048576), '', 0, ''))
     return files, problems
 
 
@@ -586,9 +592,9 @@ def library_package(folder, report):
     """The files of a checked library as the Extension Manager takes
     them, [(path in the package, bytes)], manifest.xml first: the
     manifest, the library (with LIBRARY_WRAPPER added when it handles
-    neither of the IDE's two messages) and whatever text and pictures
-    came with it. `report` is scan_folder()'s for the folder, and must
-    be one that can be shared."""
+    neither of the IDE's two messages), whatever text and pictures came
+    with it, and its licence (tools/licences.py). `report` is
+    scan_folder()'s for the folder, and must be one that can be shared."""
     library, listing = report['library'], report['listing']
 
     def x(text):
@@ -615,6 +621,7 @@ def library_package(folder, report):
                 data += b'\n'
             data += LIBRARY_WRAPPER.encode('ascii')
         out.append((f['path'], data))
+    out.append(licences.licence_file(listing, report['version'], 'library', [path for path, _ in out]))
     return out
 
 
@@ -644,7 +651,9 @@ def scan_folder(folder, engine, no_network=False, suite=None, kind=None, taken=N
     if not os.path.isdir(folder):
         raise ScanError('%s is not a folder' % folder)
 
-    files, file_problems = check_files(folder)
+    # (the listing stays here and the licence goes into the download, one
+    # for the other; a library's package has manifest.xml as well)
+    files, file_problems = check_files(folder, MAX_FILES - 1 if kind == 'library' else MAX_FILES)
     problems += file_problems
     report['files'] = files
     paths = {f['path'] for f in files}

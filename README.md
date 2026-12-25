@@ -78,7 +78,7 @@ stacks/
 | Field | What it is |
 |---|---|
 | `title` | The stack's name, 2 to 60 characters. |
-| `author` | Your name as you want it shown, 2 to 40 characters. |
+| `author` | Your name as you want it shown, 2 to 40 characters. It is also the name in the copyright line of the licence that goes into every download. |
 | `description` | What the stack does, 10 to 600 characters. Plain text: no links, no `<` or `>`. |
 | `licence` | `GPL-3.0-only` or `GPL-3.0-or-later`. Every community stack is GPL 3, the licence of OXT-Beyond itself: others may use, change and share it, as long as they share their changes the same way. |
 | `main` | The file name of the stack to open. |
@@ -117,6 +117,11 @@ never changed, because people may already have it.
   because the stack could not play.
 - Using the internet (`put url`), files and JavaScript is fine. The
   stack's page will say so.
+- If it holds something that somebody else made (a font, pictures,
+  sounds), check that you may share it, and say in the stack who made
+  it. Some licences, such as the SIL Open Font License of many fonts,
+  ask that their text goes with every copy: put it beside the stack as a
+  `.txt` file, and the gallery puts it in the download.
 - At most 200 files, 25 MB each and 50 MB together.
 - What a stack saves (a high score, a note) lasts only while its page is
   open. Give people an export or download button for anything to keep.
@@ -204,7 +209,9 @@ here. A stack that turns out to be a problem is taken down.
   OXT-Beyond's File > Share Stack...) into `stacks/`, if it can be
   shared.
 - `tools/build_site.py` builds the gallery and packs the libraries;
-  `tools/sign.py` signs its lists of stacks and of libraries for the IDE.
+  `tools/licences.py` writes the licence file that goes into each
+  download; `tools/sign.py` signs its lists of stacks and of libraries
+  for the IDE.
 - `tools/tests/` tests all of it, with OXT-Beyond's real engine and a
   real browser.
 - [docs/MAINTAINING.md](docs/MAINTAINING.md) says how a stack is
@@ -222,4 +229,7 @@ python3 -m unittest discover -s tools/tests
 
 The tools and pages are under the MIT licence ([LICENSE](LICENSE)). Each
 stack and each library belongs to its author, under the licence in its
-`listing.json`.
+`listing.json`. The gallery puts that licence into every download, as
+`LICENSE.txt`: its whole text (from [site/licences](site/licences)), with
+the author's name. The site's *Licences and source code* page says the
+same to visitors, and where the source code of the player is.

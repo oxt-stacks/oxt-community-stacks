@@ -28,6 +28,7 @@ import build_site  # noqa: E402
 import ed25519  # noqa: E402
 import fixtures  # noqa: E402
 import lcscan  # noqa: E402
+import licences  # noqa: E402
 import listing  # noqa: E402
 import pr_scan  # noqa: E402
 import scan  # noqa: E402
@@ -412,7 +413,13 @@ class Package(unittest.TestCase):
 
     def test_what_is_in_it(self):
         folder, report, files = self.package(fixtures.LIBRARY_SCRIPT)
-        self.assertEqual([path for path, _ in files], ['manifest.xml', 'README.md', 'test-library.livecodescript'])
+        self.assertEqual([path for path, _ in files],
+                         ['manifest.xml', 'README.md', 'test-library.livecodescript', 'LICENSE.txt'])
+        # the licence the listing names, whole, with the author's name
+        self.assertEqual(files[-1][1].decode('utf-8'),
+                         licences.text_for({'title': 'Tom & "Jerry"', 'author': 'Test Author', 'licence': 'MIT'},
+                                           '1.0', 'library'))
+        self.assertIn(b'\nCopyright (c) Test Author\n', files[-1][1])
         manifest = files[0][1].decode('utf-8')
         self.assertIn('<name>tests.testlibrary</name>', manifest)
         self.assertIn('<title>Tom &amp; &quot;Jerry&quot;</title>', manifest)
@@ -795,7 +802,7 @@ class Site(unittest.TestCase):
         self.assertIn('Uses the internet', page)
         self.assertIn('Listens to every stack', page)
         self.assertIn('<code>openCard</code>', page)
-        self.assertIn('Apache 2.0', page)
+        self.assertIn('<dt>Licence</dt><dd><a href="../../licences/Apache-2.0.txt">Apache 2.0</a></dd>', page)
         self.assertIn('GPL 3', page)
         self.assertIn('Earlier versions', page)
         self.assertIn('alpha-1.0.lce', page)

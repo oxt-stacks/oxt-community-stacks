@@ -203,6 +203,18 @@ class Files(unittest.TestCase):
         self.assertEqual(self.check()[1], [])
         self.put('d.txt', b'x')
         self.assertIn('more than 3 files', self.check()[1][0].text)
+        # (a library may have one fewer: scan_folder says how many)
+        self.assertIn('more than 2 files', scan.check_files(self.folder, 2)[1][0].text)
+
+    def test_the_limit_is_told_as_a_round_number(self):
+        # 50 MB, less the little that is kept for the licence file
+        old = scan.MAX_TOTAL_BYTES
+        self.addCleanup(lambda: setattr(scan, 'MAX_TOTAL_BYTES', old))
+        scan.MAX_TOTAL_BYTES = 3 * 1048576 - scan.licences.MOST_BYTES
+        self.put('a.txt', b'x' * (3 * 1048576 - 100))
+        self.assertEqual([p.text for p in self.check()[1]], ['The files are bigger than 3 MB together.'])
+        self.put('a.txt', b'x' * scan.MAX_TOTAL_BYTES)
+        self.assertEqual(self.check()[1], [])
 
 
 class StackFiles(unittest.TestCase):

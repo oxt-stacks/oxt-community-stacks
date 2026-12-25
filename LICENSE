@@ -27,8 +27,10 @@ What this licence covers
 It covers the repository's own tools and pages: everything in tools/, site/,
 docs/ and .github/.
 
-It does NOT cover the stacks. Each folder under stacks/ belongs to the person
-who shared it, under the licence named in that folder's listing.json.
+It does NOT cover the stacks and the libraries. Each folder under stacks/ and
+libraries/ belongs to the person who shared it, under the licence named in
+that folder's listing.json. The texts of those licences are in site/licences/,
+copied word for word; they are not the repository's own either.
 
 The gallery plays stacks in OXT-Beyond's Stack Player, which the Publish
 workflow downloads from an OXT-Beyond release (tools/pins.json). It is not
