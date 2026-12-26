@@ -39,6 +39,19 @@ HOSTILE_JS = (
     "console.log('HOSTILE '+r.join('|'))})()")
 
 
+class Player(unittest.TestCase):
+    def test_it_brings_the_licences_of_its_parts(self):
+        # the site hands every visitor a copy of the player, and most of the
+        # licences inside it ask that their text goes with every copy
+        if not os.path.isfile(os.path.join(PLAYER, 'play', 'index.html')):
+            if os.environ.get('OXT_REQUIRE_BROWSER') == '1':
+                self.fail('missing: OXT_PLAYER')
+            self.skipTest('no OXT_PLAYER')
+        for name in ('index.html', 'LICENSE.txt', 'THIRD-PARTY-NOTICES.txt', 'Open Source Licenses.txt'):
+            self.assertTrue(os.path.isfile(os.path.join(PLAYER, 'licenses', name)),
+                            'the pinned player has no licenses/' + name)
+
+
 class Browser(unittest.TestCase):
     def test_stacks_play_boxed_in_and_a_hostile_one_stays_there(self):
         missing = []

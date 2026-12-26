@@ -131,9 +131,9 @@ that by itself:
   a GPL 3 program that this site hands to every visitor, so that link
   must stay.
 - **The licences of the parts inside the player** come with the player,
-  in its `licenses` folder. The page links that folder when the pinned
-  player has one, and OXT-Beyond's own list when it was made before
-  players had it.
+  in its `licenses` folder, which the page links. OXT-Beyond 0.2.10's is
+  the first that has one, so do not pin an older player: a test refuses
+  it.
 
 ## Where the gallery may live
 
