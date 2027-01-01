@@ -342,6 +342,19 @@ class TheEngine(unittest.TestCase):
             with self.subTest(way=name):
                 self.assertEqual(answer.ran, ['1'])
 
+    def test_a_handler_has_no_name_but_its_own(self):
+        """A later OXT-Beyond may let a line give a handler another name.
+        The checker does not know that line: the name would be in no list,
+        and nobody would be told that a library takes it. What to do when
+        this fails is in docs/MAINTAINING.md, "Moving to a newer
+        OXT-Beyond"."""
+        script = '%son zother\nzmark 1\nend zother\n' + body('zalias')
+        plain, given = ask_engine.ask([script.replace('zalias', 'zother') % '',
+                                       script % 'alias "zalias" for "zother"\n'])
+        self.assertEqual(plain.ran, ['1'])
+        self.assertEqual(sorted(name for _, name, _, _ in given.handlers), ['zmain', 'zother'])
+        self.assertEqual(given.ran, [], 'this engine gives a handler another name, which the checker does not know')
+
     def test_odd_scripts(self):
         compiled, ran = self.compare([Odd('odd %d' % i).script() for i in range(6000)])
         self.assertGreater(compiled, 2000)
