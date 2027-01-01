@@ -224,6 +224,15 @@ move: change the tag, the two asset names and the two digests (the
 release's `SHA256SUMS` has them) in a pull request of its own. Checks
 then runs every test, and plays every stack, with the new release.
 
+A test that asks the engine (`tools/tests/test_lcread.py`) can fail with
+it. Then the new engine reads scripts in a way that the checker does not
+know, and something could be hidden from it. Teach the checker first,
+and never change such a test only to let the release in. One of them,
+`test_a_handler_has_no_name_but_its_own`, waits for an engine in which
+the line `alias "other" for "name"` gives a handler a second name. Before
+such a release goes in, the checker has to find those names: a library
+takes them from everybody else, as it does those of its handlers.
+
 The tag can also be a web pre-release, `web-<label>`. When OXT-Beyond's
 web engine gains something a shared stack needs (an xTalk Suite library,
 say) before a release carries it, OXT-Beyond's "Web pre-release"
