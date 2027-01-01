@@ -110,6 +110,9 @@ never changed, because people may already have it.
   window when someone downloads it. The checker points it out.
 - No `shell`, no starting other programs, no AppleScript, no registry,
   no externals of its own.
+- Nothing hidden. The checker reads each script the way OXT-Beyond's
+  engine does, and asks the engine which handlers it finds there. A
+  handler that a reader of the script would not see is refused.
 - The libraries that come with OXT-Beyond's web engine are fine:
   SodiumXT, CoinXT, Box2Dxt, box3dxt, render3dxt, audioxt, gamepadxt,
   midixt, xlsxt, webpxt, barcodext, DataChannelXT and NostrXT. The ones
@@ -122,6 +125,14 @@ never changed, because people may already have it.
   it. Some licences, such as the SIL Open Font License of many fonts,
   ask that their text goes with every copy: put it beside the stack as a
   `.txt` file, and the gallery puts it in the download.
+- What comes with the stack is pictures, sounds, text and data. Another
+  stack is welcome too, under a name that says so (`.oxtstack`, or
+  `.livecodescript` for a script-only one), and is checked like the
+  first. A stack called `notes.txt` is refused.
+- A script-only stack is a text file. If it has letters beyond the plain
+  ones of English (`é`, `ß`), save it as UTF-8 with a byte order mark,
+  as OXT-Beyond itself does. Without that mark a Mac reads other letters
+  there than Windows and Linux do, and the checker refuses it.
 - At most 200 files, 25 MB each and 50 MB together.
 - What a stack saves (a high score, a note) lasts only while its page is
   open. Give people an export or download button for anything to keep.
@@ -180,7 +191,13 @@ libraries/
 - Handler names of its own. Two libraries cannot answer to one name, so
   a handler that a listed library or the xTalk Suite already has is
   refused. Start each with a short prefix (`ezCurve`, `ezBetween`).
-- At least one command or function that is not `private`.
+  Their names have letters from A to Z, digits, dots and underscores,
+  and at most 80 of them.
+- At least one command or function that is not `private`, and at most
+  5,000 handlers. The list on the library's page is what OXT-Beyond's
+  engine finds in the script, so the script must compile.
+- Letters beyond the plain ones of English only in a file with a byte
+  order mark, as for a stack (above).
 - Everything a stack may not do, a library may not: no `shell`, no
   starting other programs, no native code, no script fetched from an
   address.
@@ -203,6 +220,7 @@ here. A stack that turns out to be a problem is taken down.
 ## For people who work on this repository
 
 - `tools/scan.py` checks one stack folder or one library folder;
+  `tools/lcread.py` reads a script as OXT-Beyond's engine does,
   `tools/lcscan.py` holds the rules for scripts and `tools/listing.py`
   the rules for `listing.json`.
 - `tools/accept.py` takes a stack that came as a package (from

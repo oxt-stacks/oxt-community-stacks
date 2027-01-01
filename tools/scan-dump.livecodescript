@@ -24,18 +24,21 @@ script "oxt_community_scan_dump"
 -- of the stack is the base64 of its UTF-8, so nothing in a stack can
 -- forge a line:
 --
---    OXTSCAN 1
+--    OXTSCAN 2
 --    stack  <main|sub>  <name>  <externals>  <stackFiles>  <password 0|1>  <scriptOnly 0|1>  <visible 0|1>
---    object <type>  <id>  <name>  <path>  <readable 0|1>  <script>  <kind>  <behavior>  <fileName>
+--    object <type>  <id>  <name>  <path>  <readable 0|1>  <script>  <kind>  <behavior>  <fileName>  <handlers>
 --    END <number of stack lines> <number of object lines>
 --
 -- (each object line belongs to the stack line before it; a stack's own
 -- script is an object line of type "stack"; readable is 0 when the
 -- engine would not give the script, which is how a stack with a password
--- shows). A dump without its END line,
--- or with the wrong counts on it, is a failed dump: the scanner refuses
--- the stack. Exit code 0 on success, 3 when the file could not be read as
--- a stack, 2 for a mistake in how this was run.
+-- shows; handlers is what the engine itself finds in the script, the
+-- lines of the revAvailableHandlers, and empty for a script that does
+-- not compile. The engine compiles the script for that, and runs none of
+-- its handlers). A dump without its END line, or with the wrong counts on
+-- it, is a failed dump: the scanner refuses the stack. Exit code 0 on
+-- success, 3 when the file could not be read as a stack, 2 for a mistake
+-- in how this was run.
 
 local sSeen, sStacks, sObjects
 
@@ -52,7 +55,7 @@ on startup
       write "FATAL the engine kept permissions it was told to give up" & return to stdout
       quit 2
    end if
-   write "OXTSCAN 1" & return to stdout
+   write "OXTSCAN 2" & return to stdout
    try
       put the short name of stack tFile into tName
    catch tError
@@ -147,7 +150,7 @@ private command scanControl pControl, pPath
 end scanControl
 
 private command scanObject pObject, pPath
-   local tType, tScript, tKind, tBehavior, tFile, tError, tReadable
+   local tType, tScript, tKind, tBehavior, tFile, tError, tReadable, tHandlers
    put word 1 of the name of pObject into tType
    -- (an imported HyperCard stack names its controls "card button" and
    -- "bkgnd field")
@@ -163,6 +166,13 @@ private command scanObject pObject, pPath
       put empty into tScript
       put 0 into tReadable
    end try
+   -- (Not in a "try": a script without the engine's own list is one that
+   -- could not be read. The first line has the object's long id behind it,
+   -- which has its stack's name in it, whatever that is)
+   if tScript is not empty then
+      put the revAvailableHandlers of pObject into tHandlers
+      replace space & the long id of pObject with empty in tHandlers
+   end if
    if tType is "widget" then
       try
          put the kind of pObject into tKind
@@ -184,6 +194,6 @@ private command scanObject pObject, pPath
    end if
    write "object" & tab & tType & tab & the id of pObject & tab & enc(the short name of pObject) \
          & tab & enc(pPath) & tab & tReadable & tab & enc(tScript) & tab & enc(tKind) & tab & enc(tBehavior) \
-         & tab & enc(tFile) & return to stdout
+         & tab & enc(tFile) & tab & enc(tHandlers) & return to stdout
    add 1 to sObjects
 end scanObject

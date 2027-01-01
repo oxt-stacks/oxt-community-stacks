@@ -120,11 +120,12 @@ class Scripts(unittest.TestCase):
 
     def test_what_puts_a_script_in_every_stacks_way(self):
         for line in ('insert the script of me into back', 'insert script of button 1 into front',
-                     'start using stack "x"', 'if x then start using me'):
+                     'start using stack "x"', 'if x then start using me', 'library stack "x"',
+                     'start library stack "x"', 'put 1 into x insert the script of me into back'):
             with self.subTest(line=line):
                 self.assertEqual(len(lcscan.message_path_lines('on a\n   %s\nend a' % line)), 1)
         for line in ('put "insert the script into back" into x', '-- start using me', 'start editing group 1',
-                     'put the backScripts into x'):
+                     'put the backScripts into x', 'start using font file "x.ttf"'):
             with self.subTest(line=line):
                 self.assertEqual(lcscan.message_path_lines('on a\n   %s\nend a' % line), [])
 
@@ -332,6 +333,77 @@ class Engine(unittest.TestCase):
         self.assertFalse(report['ok'])
         self.assertEqual(self.rules(report), ['name-taken'])
         self.assertIn('xTalk Suite', report['problems'][0]['text'])
+
+    def test_its_handlers_are_what_the_engine_finds(self):
+        """Of two handlers with one name the engine has the first."""
+        report = self.library('command tlTwice pFirst\nend tlTwice\ncommand tlTwice pSecond\nend tlTwice\n'
+                              '/* function tlOld\nend tlOld */\nsetProp cSize pSize\nend cSize\n'
+                              'before tlBefore\nend tlBefore\nafter tlAfter\nend tlAfter\n')
+        self.assertTrue(report['ok'], report['problems'])
+        # (the last two are for the behavior of an object)
+        self.assertEqual([(h['kind'], h['text'], h['line']) for h in report['library']['handlers']], [
+            ('command', 'command tlTwice pFirst', 1), ('setprop', 'setProp cSize pSize', 7)])
+
+    def test_a_handler_in_what_looks_like_a_comment(self):
+        report = self.library(fixtures.LIBRARY_SCRIPT + 'word /*\nfunction tlHid\n   return 1\nend tlHid\n*/\n')
+        self.assertEqual(self.rules(report), ['hidden-script'])
+        problem = report['problems'][0]
+        self.assertIn('"tlHid"', problem['text'])
+        self.assertEqual(problem['code'], 'function tlHid')
+        # it is in no list of what the library offers
+        self.assertEqual([h['name'] for h in report['library']['handlers']], ['tlTwice'])
+
+    def test_a_library_that_does_not_compile(self):
+        report = self.library('function tlTwice pValue\n   return pValue *\nend tlTwice\n')
+        self.assertEqual(self.rules(report), ['library'])
+        self.assertIn('cannot compile', report['problems'][0]['text'])
+        self.assertIsNone(report['library'])
+
+    def test_names_of_handlers(self):
+        """The IDE's gallery leaves out a library with a handler whose
+        name it does not show."""
+        for name, ok in (('tl' + 'x' * 78, True), ('_tl.2', True), ('tl' + 'x' * 79, False), ('tlGr\xf6\xdfe', False),
+                         ('tl$x', False), ("tl'x", False)):
+            with self.subTest(name=name):
+                folder = fixtures.make_library(
+                    tempfile.mkdtemp(dir=self.root), header=False,
+                    script='\ufeffscript "tests.names"\nfunction %s\nend %s\n' % (name, name))
+                report = self.scan(folder)
+                self.assertEqual(self.rules(report), [] if ok else ['library'])
+                if not ok:
+                    self.assertIn('a name that not everybody can type', report['problems'][0]['text'])
+                    self.assertEqual(report['problems'][0]['line'], 2)
+
+    def test_how_many_handlers(self):
+        for count, ok in ((scan.MAX_HANDLERS, True), (scan.MAX_HANDLERS + 1, False)):
+            with self.subTest(count=count):
+                report = self.scan(fixtures.make_library(
+                    tempfile.mkdtemp(dir=self.root),
+                    script=''.join('function tl%d\nend tl%d\n' % (i, i) for i in range(count))))
+                self.assertEqual(self.rules(report), [] if ok else ['library'])
+                if not ok:
+                    self.assertIn('more than %d handlers' % scan.MAX_HANDLERS, report['problems'][0]['text'])
+
+    def test_a_library_that_cannot_be_read_in_time(self):
+        report = self.library(fixtures.LIBRARY_SCRIPT + 'on tlBusy\n' + 'a \\ ; b\n' * 20000 + '\nend tlBusy\n')
+        self.assertEqual([p['rule'] for p in report['problems']], ['hidden-script'])
+        self.assertIsNone(report['library'])
+
+    def test_letters_that_every_computer_reads(self):
+        script = 'function tlGreet\n   return "Gr\xfc\xdfe"\nend tlGreet\n'
+        report = self.library(script)
+        self.assertEqual(self.rules(report), ['letters'])
+        report = self.scan(fixtures.make_library(self.root, slug='marked', header=False,
+                                                 script='\ufeffscript "tests.marked"\n' + script))
+        self.assertTrue(report['ok'], report['problems'])
+
+    def test_a_stack_that_comes_with_it_as_text(self):
+        folder = fixtures.make_library(self.root, script=fixtures.LIBRARY_SCRIPT)
+        with open(os.path.join(folder, 'README.txt'), 'w') as f:
+            f.write('script "readme"\non libraryStack\n   get shell("x")\nend libraryStack\n')
+        report = self.scan(folder)
+        self.assertEqual(self.rules(report), ['files'])
+        self.assertIn('whatever its name says', report['problems'][0]['text'])
 
     def test_nothing_to_call(self):
         for script in ('private function tlHidden\n   return 1\nend tlHidden\n',

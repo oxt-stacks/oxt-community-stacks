@@ -68,6 +68,11 @@ that a stack, or a pull request, can never do more than its box allows.
 
   Without `OXT_REQUIRE_*` the tests that need the engine or the browser
   skip themselves, which is not a pass.
+- **`tools/lcread.py` reads a script as the engine does**, also where
+  the engine runs a line that looks like a comment or like part of a
+  string. `tools/tests/test_lcread.py` asks the engine about it, so that
+  test says whether a new engine in `tools/pins.json` reads scripts in
+  another way. A new way to hide a line gets a row in its `WAYS`.
 - A published stack version is never changed. Rules that grow may
   refuse a stack that is already listed; Publish then leaves it out
   with a warning, and that is the intended result.
