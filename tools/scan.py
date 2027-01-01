@@ -27,7 +27,9 @@ the folder as soon as one fails:
      with a password, with native externals, or that the engine cannot
      read is refused;
   3. every script, with tools/lcscan.py: what it reaches (the badges), and
-     what a shared stack may not do at all.
+     what a shared stack may not do at all. The engine says which handlers
+     it finds in a script, and each of them must be one that lcscan.py
+     found too: a script that only the engine can read is refused.
 
 Exit code 0: the stack can be shared. 1: it is refused; the report says
 why in plain words. 2: the check itself could not run (no engine, a
@@ -52,6 +54,7 @@ import tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
+import lcread  # noqa: E402
 import lcscan  # noqa: E402
 import licences  # noqa: E402
 import listing as listing_rules  # noqa: E402
@@ -109,6 +112,11 @@ ADVICE = {
     'externals': 'A shared stack cannot load native code. The libraries that come with OXT-Beyond\'s '
                  'web engine can be used without it.',
     'unreadable': 'Open the stack in OXT-Beyond, save it again and share that file.',
+    'letters': 'Open the file in your text editor and save it as UTF-8 with a byte order mark ("UTF-8 with '
+               'BOM" in many of them). OXT-Beyond writes the mark itself when it saves a script-only stack.',
+    'hidden-script': 'Everybody must be able to see what a shared script does. Write that part in the '
+                     'usual way, one statement on a line and comments on lines of their own. If nothing is '
+                     'hidden there, the check is wrong: please say so.',
     'stackfiles': 'Keep the other stacks in the same folder and name them without a path.',
     'process': 'Shared stacks play in a web browser, where no other program can be run. '
                'Take that part out, or keep this stack for the desktop.',
@@ -143,6 +151,10 @@ Problem = collections.namedtuple('Problem', 'rule text where line code')
 
 class ScanError(Exception):
     """The check could not run. Never a pass."""
+
+
+class NotAStack(ValueError):
+    """The engine read the whole file and found no stack in it."""
 
 
 # ---------------------------------------------------------------- the files
@@ -239,15 +251,32 @@ def _unb64(text):
         raise ValueError('a field of the dump is not base64 of UTF-8')
 
 
+# What the first letters of a line of the revAvailableHandlers say
+_HANDLER_LINE = re.compile(r'(P?)([MFGSBA]) ([^ ]+) ([0-9]+) ([0-9]+)\Z')
+_HANDLER_KINDS = {'M': 'command', 'F': 'function', 'G': 'getprop', 'S': 'setprop', 'B': 'before', 'A': 'after'}
+
+
+def _engine_handlers(text):
+    """[(kind, name, private, line)] of the handlers that the engine
+    finds in a script, as lcscan.handlers() gives those in its text."""
+    out = []
+    for line in text.split('\n') if text else []:
+        m = _HANDLER_LINE.match(line)
+        if not m:
+            raise ValueError('a list of handlers in the dump is malformed')
+        out.append((_HANDLER_KINDS[m.group(2)], m.group(3), m.group(1) == 'P', int(m.group(4))))
+    return out
+
+
 def parse_dump(text):
     """The stacks of a dump: [{role, name, externals, stackFiles,
     password, scriptOnly, visible, objects: [{type, id, name, path, readable,
-    script, kind, behavior, fileName}]}]. Raises ValueError for anything that is not a
+    script, kind, behavior, fileName, handlers}]}]. Raises ValueError for anything that is not a
     whole, well-formed dump: a dump is believed entirely or not at all."""
     lines = text.split('\n')
     if lines and lines[-1] == '':
         lines.pop()
-    if not lines or lines[0] != 'OXTSCAN 1':
+    if not lines or lines[0] != 'OXTSCAN 2':
         raise ValueError('the dump does not start as one')
     if len(lines) < 2 or not lines[-1].startswith('END '):
         raise ValueError('the dump has no end: the engine stopped before it had read the stack')
@@ -262,13 +291,14 @@ def parse_dump(text):
             stacks.append({'role': f[1], 'name': _unb64(f[2]), 'externals': _unb64(f[3]),
                            'stackFiles': _unb64(f[4]), 'password': f[5] == '1',
                            'scriptOnly': f[6] == '1', 'visible': f[7] == '1', 'objects': []})
-        elif f[0] == 'object' and len(f) == 10 and stacks:
+        elif f[0] == 'object' and len(f) == 11 and stacks:
             if not re.match(r'^[a-zA-Z]+$', f[1]) or not f[2].isdigit() or f[5] not in ('0', '1'):
                 raise ValueError('an object line of the dump is malformed')
             stacks[-1]['objects'].append({
                 'type': f[1], 'id': int(f[2]), 'name': _unb64(f[3]), 'path': _unb64(f[4]),
                 'readable': f[5] == '1', 'script': _unb64(f[6]), 'kind': _unb64(f[7]),
-                'behavior': _unb64(f[8]), 'fileName': _unb64(f[9])})
+                'behavior': _unb64(f[8]), 'fileName': _unb64(f[9]),
+                'handlers': _engine_handlers(_unb64(f[10]))})
             # (a script the engine will not give is a password's doing)
             if f[5] == '0':
                 stacks[-1]['password'] = True
@@ -312,8 +342,9 @@ def _isolation(no_network):
 
 def dump_stack(engine, stack_path, no_network=False):
     """parse_dump() of what the engine reads from a stack file. Raises
-    ValueError when the engine cannot read it as a stack, ScanError when
-    the engine could not be run."""
+    NotAStack when the engine finds no stack in it, ValueError when it
+    cannot read it for another reason, ScanError when the engine could
+    not be run."""
     if not engine or not os.path.isfile(engine):
         raise ScanError('there is no engine at %r' % (engine,))
     work = os.path.realpath(tempfile.mkdtemp(prefix='oxt-scan-'))
@@ -357,6 +388,8 @@ def dump_stack(engine, stack_path, no_network=False):
                             % done.stdout[:300].decode('utf-8', 'replace').strip())
         if len(done.stdout) > MAX_DUMP_BYTES:
             raise ValueError('the stack\'s scripts are too big to check')
+        if done.returncode == 3 and done.stdout.endswith(b'ERROR\tload\n'):
+            raise NotAStack('the engine could not read the file as a stack')
         if done.returncode != 0:
             raise ValueError('the engine could not read the file as a stack')
         try:
@@ -377,6 +410,52 @@ def object_label(obj):
     if name and name != '%s id %d' % (obj['type'], obj['id']):
         return '%s "%s" (%s)' % (obj['type'], name, obj['path'])
     return '%s id %d (%s)' % (obj['type'], obj['id'], obj['path'])
+
+
+def _check_handlers(obj, where):
+    """Looks in the script of an object for the handlers that the engine
+    finds in it, and gives [Problem] for those that are not there. The
+    lines of obj['handlers'] are the script's own from then on; it is
+    None when the script could not be read."""
+    try:
+        obj['handlers'], unseen = lcscan.compare_handlers(obj['script'], obj['handlers'])
+    except lcread.Unreadable as e:
+        obj['handlers'] = None
+        return [Problem('hidden-script', 'A script could not be checked: %s.' % e, where, 0, '')]
+    lines = lcread.lines(obj['script'])
+    return [Problem('hidden-script', 'The engine finds a handler "%s" in a script where nobody who reads it '
+                    'does.' % name[:80], where, line, lines[line - 1][:200] if 0 < line <= len(lines) else '')
+            for _, name, _, line in unseen]
+
+
+def _check_data_file(engine, path, where, no_network):
+    """A file that comes with a stack is not a stack itself: the engine
+    opens one whatever it is called (go stack "picture.png"), and nobody
+    would have read its scripts."""
+    try:
+        dump_stack(engine, path, no_network)
+    except NotAStack:
+        return []
+    except ValueError as e:
+        return [Problem('files', 'The check whether this file is a stack did not end: %s.' % e, where, 0, '')]
+    return [Problem('files', 'The file is a stack, whatever its name says. Give it a name that ends in '
+                    '.oxtstack (or in .livecodescript, if it is a script-only stack), so that it is checked '
+                    'with the others.', where, 0, '')]
+
+
+def _check_letters(path, where):
+    """A script-only stack is a text file. One that does not say which
+    letters it is written in, by the mark at its start (a byte order
+    mark), is read in the computer's own old ones, and a Mac has others
+    of those than Windows and Linux: what is a letter of a word here can
+    be a space, or the end of a comment, there."""
+    with open(path, 'rb') as f:
+        data = f.read()
+    marked = data.startswith((b'\xef\xbb\xbf', b'\xfe\xff', b'\xff\xfe')) and not data.startswith(b'\xff\xfe\0\0')
+    if marked or data.isascii():
+        return []
+    return [Problem('letters', 'The file has letters or signs beyond the plain ones of English, and does not say '
+                    'how they are written: a Mac reads other ones there than Windows and Linux do.', where, 0, '')]
 
 
 def _check_stack_files(stack, file_paths, where):
@@ -458,12 +537,24 @@ def library_name_problem(name):
     return None
 
 
-def public_handlers(script):
+# A name that every version of the IDE's gallery can show: it leaves out a
+# library with any other
+_HANDLER_NAME = re.compile(r'[A-Za-z_][A-Za-z0-9_.]{0,79}\Z')
+# The kinds that other scripts can use. ("before" and "after" are for the
+# behavior of an object)
+_OFFERED_KINDS = ('command', 'function', 'getprop', 'setprop')
+# The IDE's gallery leaves out a library with more handlers than this
+MAX_HANDLERS = 5000
+
+
+def public_handlers(script, found=None):
     """[{kind, name, line, text}] of the handlers of a library that other
-    scripts can call: every one that is not private."""
-    lines = script.replace('\r\n', '\n').replace('\r', '\n').split('\n')
+    scripts can call: every one that is not private. `found` is what the
+    engine finds in the script (lcscan.compare_handlers); left out, the
+    text says."""
+    lines = lcread.lines(script)
     out = []
-    for kind, name, private, line in lcscan.handlers(script):
+    for kind, name, private, line in lcscan.handlers(script) if found is None else found:
         if not private:
             text = ' '.join(lines[line - 1].split()) if 0 < line <= len(lines) else name
             out.append({'kind': kind, 'name': name, 'line': line, 'text': text[:200]})
@@ -503,7 +594,11 @@ def library_names(libraries_dir, skip=None):
         m = _HEADER.match(text)
         if m:
             names.setdefault(m.group(1).lower(), slug)
-        for h in public_handlers(text):
+        try:
+            handlers = public_handlers(text)
+        except lcread.Unreadable:
+            continue
+        for h in handlers:
             if h['name'].lower() not in _LOAD_MESSAGES:
                 taken.setdefault(h['name'].lower(), slug)
     return taken, names
@@ -548,8 +643,25 @@ def _check_library(folder, listing, files, dumps, suite, taken, names):
         problems.append(Problem('library-name', 'The library\'s name, "%s", is the name of a library that '
                                 'is already here ("%s").' % (name, names[name.lower()]), main, 1, ''))
 
-    script = scripted[0]['script']
-    handlers = public_handlers(script)
+    script, found = scripted[0]['script'], scripted[0]['handlers']
+    if found is None:
+        return None, problems, notes
+    try:
+        in_text = lcscan.handlers(script)
+        in_the_way = lcscan.message_path_lines(script)
+    except lcread.Unreadable:
+        # (said already, with what the script reaches)
+        return None, problems, notes
+    if in_text and not found:
+        problems.append(Problem('library', 'The engine cannot compile the library\'s script, so no script '
+                                'could call its handlers. OXT-Beyond\'s script editor shows the line with '
+                                'the mistake when you apply the script there.', main, 0, ''))
+        return None, problems, notes
+    handlers = public_handlers(script, found)
+    if len(handlers) > MAX_HANDLERS:
+        problems.append(Problem('library', 'The library has more than %d handlers that other scripts can '
+                                'call.' % MAX_HANDLERS, main, 0, ''))
+        return None, problems, notes
     loads = {h['name'].lower() for h in handlers} & set(_LOAD_MESSAGES)
     if len(loads) == 1:
         problems.append(Problem('library', 'The library handles only one of extensionInitialize and '
@@ -562,10 +674,16 @@ def _check_library(folder, listing, files, dumps, suite, taken, names):
             continue
         # (the line in the file: the script starts below its first line)
         where_line = h['line'] + 1
+        if h['kind'] not in _OFFERED_KINDS:
+            continue
         if low in lcscan.ENGINE_MESSAGES:
             messages.append(h['name'])
             continue
         offered.append(h)
+        if not _HANDLER_NAME.match(h['name']):
+            problems.append(Problem('library', 'The library\'s handler "%s" has a name that not everybody can '
+                                    'type or show. Use letters from A to Z, digits and underscores, and at '
+                                    'most 80 of them.' % h['name'][:100], main, where_line, h['text']))
         owner = suite.get(low)
         if owner:
             problems.append(Problem('name-taken', 'The library\'s handler "%s" has the name of a handler '
@@ -581,7 +699,7 @@ def _check_library(folder, listing, files, dumps, suite, taken, names):
                                 main, 0, ''))
     if messages:
         notes.add('catches-messages')
-    if lcscan.message_path_lines(script):
+    if in_the_way:
         notes.add('message-path')
     record = {'name': name, 'file': main, 'handlers': offered, 'messages': sorted(set(messages), key=str.lower),
               'wrapped': not loads}
@@ -676,17 +794,24 @@ def scan_folder(folder, engine, no_network=False, suite=None, kind=None, taken=N
     # may bring: a refused file is not looked into
     if not file_problems:
         for f in files:
+            full = os.path.join(folder, f['path'])
+            if f['kind'] == 'data':
+                problems += _check_data_file(engine, full, f['path'], no_network)
             if f['kind'] != 'stack':
                 continue
             try:
-                stacks = dump_stack(engine, os.path.join(folder, f['path']), no_network)
+                stacks = dump_stack(engine, full, no_network)
             except ValueError as e:
                 problems.append(Problem('unreadable', 'The stack could not be read: %s.' % e, f['path'], 0, ''))
                 continue
+            if stacks[0]['scriptOnly']:
+                problems += _check_letters(full, f['path'])
             dumps.append((f['path'], stacks))
             for stack in stacks:
                 for obj in stack['objects']:
-                    defined |= lcscan.defined_handlers(obj['script'])
+                    label = '%s, stack "%s": %s' % (f['path'], stack['name'], object_label(obj))
+                    problems += _check_handlers(obj, label)
+                    defined |= {h[1].casefold() for h in obj['handlers'] or ()}
 
     for path, stacks in dumps:
         entry = {'file': path, 'name': stacks[0]['name'],
@@ -727,7 +852,12 @@ def scan_folder(folder, engine, no_network=False, suite=None, kind=None, taken=N
                     continue
                 entry['script_lines'] += obj['script'].count('\n') + 1
                 sources.append((path, stack['name'], object_label(obj), obj['script']))
-                findings += lcscan.scan_script(obj['script'], label, suite, defined)
+                if obj['handlers'] is None:
+                    continue
+                try:
+                    findings += lcscan.scan_script(obj['script'], label, suite, defined)
+                except lcread.Unreadable as e:
+                    problems.append(Problem('hidden-script', 'A script could not be checked: %s.' % e, label, 0, ''))
         report['stacks'].append(entry)
 
     if listing and listing.get('main') in paths and not any(

@@ -46,9 +46,9 @@ where the checker lists what it does.
 
 ## Reviewing a stack
 
-The checker has already refused passwords, native code, other programs
-and stacks that cannot play on the web. What it cannot judge is intent.
-Before merging:
+The checker has already refused passwords, native code, other programs,
+stacks that cannot play on the web and what hides from a reader. What it
+cannot judge is intent. Before merging:
 
 - **Read the checker's comment.** "The lines these come from" lists
   every line that uses the internet, files or JavaScript. See where the
@@ -56,6 +56,12 @@ Before merging:
 - **Read the notes.** `do`, `send`, `value` and `set the script` build
   script while the stack runs, which the checker cannot follow. They are
   ordinary in honest stacks; look at what is built.
+- **Take "where nobody who reads it does" seriously.** With these words
+  the checker refuses a script in which the engine finds a handler that
+  reading the script does not show. Either somebody hid it, or the
+  engine reads some line in a way that `tools/lcread.py` does not know
+  yet. Never merge around it: find the line, teach it to `lcread.py`, and
+  add it to `WAYS` in `tools/tests/test_lcread.py`.
 - **Play it** in OXT-Beyond's Stack Player (download the stack from the
   pull request and drop it on the player's page). Does it do what the
   description says? Does it ask for a password, an email
@@ -198,6 +204,12 @@ secret and `signing-key.pub`, and ship the new public key in OXT-Beyond.
 
 ## Settings worth having
 
+- Actions > Policies: a policy that allows the event
+  `pull_request_target`, for `.github/workflows/scan.yml` alone. GitHub
+  has blocked this event in public repositories since December 2, 2026.
+  Without the policy Scan does not start ("startup failure" in the
+  Actions tab), and no pull request gets the checker's answer. The top
+  of `scan.yml` says why the event is safe there.
 - Branch protection on `main`: require a pull request, and require the
   checks **Scan** and **Checks** to pass.
 - Actions > General > "Require approval for first-time contributors":

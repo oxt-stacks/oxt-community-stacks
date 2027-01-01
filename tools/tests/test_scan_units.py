@@ -27,15 +27,15 @@ def stack_line(role='main', name='S', externals='', stack_files='', password='0'
 
 
 def object_line(type_='button', id_='1004', name='Go', path='card 1', readable='1', script='', kind='',
-                behavior='', file_name=''):
+                behavior='', file_name='', handlers=''):
     return '\t'.join(['object', type_, id_, b64(name), b64(path), readable, b64(script), b64(kind),
-                      b64(behavior), b64(file_name)])
+                      b64(behavior), b64(file_name), b64(handlers)])
 
 
 def dump(*lines, end=None):
     stacks = sum(1 for line in lines if line.startswith('stack\t'))
     objects = sum(1 for line in lines if line.startswith('object\t'))
-    return '\n'.join(['OXTSCAN 1'] + list(lines) + [end or 'END %d %d' % (stacks, objects)]) + '\n'
+    return '\n'.join(['OXTSCAN 2'] + list(lines) + [end or 'END %d %d' % (stacks, objects)]) + '\n'
 
 
 class ParseDump(unittest.TestCase):
@@ -58,6 +58,19 @@ class ParseDump(unittest.TestCase):
         self.assertTrue(scan.parse_dump(dump(stack_line(password='1')))[0]['password'])
         self.assertTrue(scan.parse_dump(dump(stack_line(), object_line(readable='0')))[0]['password'])
 
+    def test_the_handlers_that_the_engine_finds(self):
+        handlers = 'M mouseUp 1 3\nPF tl.hid 5 9\nG cSize 10 10\nS cSize 12 14\nB openCard 16 17\nPA h\u00e9 19 20'
+        stacks = scan.parse_dump(dump(stack_line(), object_line(handlers=handlers), object_line(handlers='')))
+        self.assertEqual(stacks[0]['objects'][0]['handlers'], [
+            ('command', 'mouseUp', False, 1), ('function', 'tl.hid', True, 5), ('getprop', 'cSize', False, 10),
+            ('setprop', 'cSize', False, 12), ('before', 'openCard', False, 16), ('after', 'h\u00e9', True, 19)])
+        self.assertEqual(stacks[0]['objects'][1]['handlers'], [])
+        for handlers in ('M mouseUp 1', 'M mouseUp 1 3 stack "S"', 'M mouse Up 1 3', 'X mouseUp 1 3', 'MP mouseUp 1 3',
+                         'M mouseUp one 3', 'M mouseUp -1 3', 'mouseUp 1 3', 'M mouseUp 1 3\n', '\nM mouseUp 1 3',
+                         'M mouseUp 1 3\n\nM keyDown 5 6', ' '):
+            with self.subTest(handlers=handlers):
+                self.bad(dump(stack_line(), object_line(handlers=handlers)))
+
     def bad(self, text):
         with self.assertRaises(ValueError):
             scan.parse_dump(text)
@@ -65,7 +78,7 @@ class ParseDump(unittest.TestCase):
     def test_a_dump_is_believed_entirely_or_not_at_all(self):
         good = dump(stack_line(), object_line())
         self.bad('')
-        self.bad(good.replace('OXTSCAN 1', 'OXTSCAN 2'))
+        self.bad(good.replace('OXTSCAN 2', 'OXTSCAN 1'))
         self.bad('noise\n' + good)
         # stopped before the end
         self.bad('\n'.join(good.split('\n')[:-2]) + '\n')

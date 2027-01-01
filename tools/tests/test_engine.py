@@ -9,12 +9,17 @@ import sys
 import tempfile
 import unittest
 from contextlib import redirect_stdout, redirect_stderr
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import fixtures  # noqa: E402
+import lcread  # noqa: E402
 import scan  # noqa: E402
+import test_lcread  # noqa: E402
+
+lcread_read = lcread.read
 
 
 class Engine(unittest.TestCase):
@@ -97,6 +102,127 @@ class Engine(unittest.TestCase):
                 report = self.scan(fixtures.make_folder(
                     root, script=fixtures.CLEAN_SCRIPT, **{where: 'on x\n   launch "calc.exe"\nend x'}))
                 self.assertEqual(self.rules(report), ['process'])
+
+    def scripts(self, **scripts):
+        """A stack folder with the clean stack, and a script-only stack
+        for each of these."""
+        folder = fixtures.make_folder(tempfile.mkdtemp(dir=self.root), script=fixtures.CLEAN_SCRIPT)
+        for name, script in scripts.items():
+            self.write(folder, name + '.livecodescript', ('script "%s"\n%s' % (name, script)).encode('utf-8-sig'))
+        return folder
+
+    def write(self, folder, name, data):
+        with open(os.path.join(folder, name), 'wb') as f:
+            f.write(data)
+
+    def test_lines_that_look_like_something_else_are_read(self):
+        """Stacks with a line that runs another program where a reader
+        takes it for a comment, for part of a string or for the end of
+        another line. Most of these could be shared until January 2027."""
+        ways = {'way%d' % i: script.replace('zmark 1', 'get shell("x")').replace('zval', 'shell')
+                for i, script in enumerate(test_lcread.WAYS.values())}
+        report = self.scan(self.scripts(**ways))
+        found = {name for name in ways for p in report['problems']
+                 if p['rule'] == 'process' and p['where'].startswith(name + '.')}
+        self.assertEqual(sorted(set(ways) - found), [])
+        # (some of them hide a whole handler)
+        self.assertEqual(self.rules(report), ['hidden-script', 'process'])
+
+    def test_a_handler_that_a_reader_does_not_see(self):
+        """In what looks like a comment, like a string or like the end of
+        another line; or, whatever way to hide one comes next, nowhere
+        that the checker knows of."""
+        folder = self.scripts(hides='word /*\non mouseDown\n   beep\nend mouseDown\n/* */\n'
+                                    'on mouseUp\nend mouseUp\n')
+        for reads in (lcread.read, lambda script: [s for s in lcread_read(script) if s.sure]):
+            with mock.patch.object(lcread, 'read', reads):
+                report = self.scan(folder)
+            self.assertEqual(self.rules(report), ['hidden-script'])
+            self.assertEqual(len(report['problems']), 1)
+            problem = report['problems'][0]
+            self.assertIn('"mouseDown"', problem['text'])
+            self.assertEqual((problem['line'], problem['code']), (2, 'on mouseDown'))
+            self.assertIn('hides.livecodescript', problem['where'])
+            self.assertIn(scan.ADVICE['hidden-script'], scan.markdown(report))
+
+    def test_lines_that_the_engine_counts_in_another_way(self):
+        """Some joined lines it counts twice, and one that ends inside a
+        string it does not count. The handlers below them are as plain to
+        see as any, and an older one in a comment does not change that."""
+        report = self.scan(self.scripts(honest=(
+            'on openCard\n   put the number of lines of the \\\n         keys of sList into sCount\nend openCard\n'
+            'on closeCard\n   answer file "Which?" with \\\n         type "Text|txt"\nend closeCard\n'
+            'function told\n   return format("one\\\ntwo")\nend told /* before:\nfunction told\nend told\n*/\n'
+            'on mouseUp\nend mouseUp\n')))
+        self.assertTrue(report['ok'], report['problems'])
+        self.assertEqual(report['uses'], ['files'])
+
+    def test_a_script_that_cannot_be_read_in_time(self):
+        for name, script in (('lines', 'on a\n' + 'a \\ ; b\n' * 20000 + '\nend a\n'),
+                             ('commands', 'on a\n' + 'open x ' * 20000 + '\nend a\n')):
+            with self.subTest(name=name):
+                report = self.scan(self.scripts(busy=script))
+                self.assertEqual(self.rules(report), ['hidden-script'])
+                self.assertEqual(len(report['problems']), 1)
+                self.assertIn('could not be checked', report['problems'][0]['text'])
+
+    def test_a_stack_under_another_name(self):
+        """The engine opens a stack whatever its file is called, so what
+        comes with a stack as a picture or as text must not be one."""
+        folder = fixtures.make_folder(self.root, script='on openCard\n   go stack "picture.png"\nend openCard')
+        fixtures.make_stack(os.path.join(folder, 'picture.png'), 'Picture',
+                            script='on openStack\n   get shell("whoami")\nend openStack')
+        self.write(folder, 'notes.txt', b'/* Notes\n */ script "Notes" -- x\non libraryStack\n   get shell("x")\n'
+                                        b'end libraryStack\n')
+        report = self.scan(folder)
+        self.assertEqual(self.rules(report), ['files'])
+        self.assertEqual([p['where'] for p in report['problems']], ['notes.txt', 'picture.png'])
+        self.assertIn('is a stack, whatever its name says', report['problems'][0]['text'])
+
+    def test_text_that_only_looks_like_a_stack(self):
+        folder = fixtures.make_folder(self.root, script=fixtures.CLEAN_SCRIPT)
+        for name, data in (('a.txt', b'Script "x" shows how it is done.\n'), ('b.txt', b'REVOLUTION\n'), ('c.txt', b''),
+                           ('d.txt', b'-- Notes\nscript "x"\n'),
+                           ('e.md', b'#!/bin/sh\n# MetaCard stacks\n' + b'x' * 300),
+                           ('f.json', b'{"script": "x"}'), ('g.csv', b'script,"x"\n')):
+            self.write(folder, name, data)
+        report = self.scan(folder)
+        self.assertTrue(report['ok'], report['problems'])
+
+    def test_the_check_of_such_a_file_must_end(self):
+        folder = fixtures.make_folder(self.root, script=fixtures.CLEAN_SCRIPT)
+        self.write(folder, 'notes.txt', b'Notes\n')
+        dump = scan.dump_stack
+
+        def stops(engine, path, no_network=False):
+            if path.endswith('notes.txt'):
+                raise ValueError('the engine took more than 120 seconds to read the stack')
+            return dump(engine, path, no_network)
+        with mock.patch.object(scan, 'dump_stack', stops):
+            report = self.scan(folder)
+        self.assertEqual([(p['rule'], p['where']) for p in report['problems']], [('files', 'notes.txt')])
+
+    def test_letters_that_every_computer_reads(self):
+        """A script-only stack with no mark at its start is read in the
+        computer's own old letters. The first of these is a handler with a
+        long name to Windows and Linux, and runs a program on a Mac."""
+        start = b'script "Letters"\non mouseUp\n'
+        for data, ok in ((start + b'   get\xcashell\xca("x")\nend mouseUp\n', False),
+                         (start + b'   put 1 into x \xa8 get shell("x")\nend mouseUp\n', False),
+                         (start + '   answer "Grüße"\nend mouseUp\n'.encode('utf-8'), False),
+                         (start + '   answer "Grüße"\nend mouseUp\n'.encode('latin-1'), False),
+                         (start + b'   answer "Hello"\nend mouseUp\n', True),
+                         (b'\xef\xbb\xbf' + start + '   answer "Grüße"\nend mouseUp\n'.encode('utf-8'), True),
+                         (b'\xff\xfe' + (start.decode() + '   answer "Grüße"\nend mouseUp\n').encode('utf-16-le'),
+                          True),
+                         (b'\xff\xfe\0\0' + start + b'   answer "Hello"\nend mouseUp\n', False)):
+            with self.subTest(data=data):
+                folder = fixtures.make_folder(tempfile.mkdtemp(dir=self.root), script=fixtures.CLEAN_SCRIPT)
+                self.write(folder, 'Letters.livecodescript', data)
+                report = self.scan(folder)
+                self.assertEqual(self.rules(report), [] if ok else ['letters'])
+                if not ok:
+                    self.assertIn(scan.ADVICE['letters'], scan.markdown(report))
 
     def test_native_externals(self):
         report = self.scan(fixtures.make_folder(self.root, script=fixtures.CLEAN_SCRIPT,
