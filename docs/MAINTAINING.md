@@ -204,6 +204,12 @@ secret and `signing-key.pub`, and ship the new public key in OXT-Beyond.
 
 ## Settings worth having
 
+- Actions > Policies: a policy that allows the event
+  `pull_request_target`, for `.github/workflows/scan.yml` alone. GitHub
+  has blocked this event in public repositories since December 2, 2026.
+  Without the policy Scan does not start ("startup failure" in the
+  Actions tab), and no pull request gets the checker's answer. The top
+  of `scan.yml` says why the event is safe there.
 - Branch protection on `main`: require a pull request, and require the
   checks **Scan** and **Checks** to pass.
 - Actions > General > "Require approval for first-time contributors":
